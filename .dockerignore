@@ -1,0 +1,10 @@
+node_modules
+.git
+.env.local
+.env
+*.env
+.DS_Store
+*.log
+.next
+dist
+build

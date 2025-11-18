@@ -1,0 +1,105 @@
+services:
+  # 1. Layanan PostgreSQL Database
+  db:
+    image: postgres:15-alpine
+    container_name: global_postgres_db
+    restart: always
+    environment:
+      POSTGRES_DB: bangkaliandra-db
+      POSTGRES_USER: bangkaliandra
+      POSTGRES_PASSWORD: '!!B4ngK4l14ndr4!!'
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bangkaliandra -d bangkaliandra-db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 2. Layanan Redis Cache
+  redis:
+    image: "redis:alpine"
+    container_name: global_redis_cache
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  # 3. Layanan MinIO (Object Storage)
+  minio:
+    image: minio/minio:latest
+    container_name: global_minio
+    restart: always
+    ports:
+      - "9002:9000" # API Port - diganti dari 9000 ke 9002
+      - "9001:9001" # Console Port (UI)
+    environment:
+      MINIO_ROOT_USER: bangkaliandra
+      MINIO_ROOT_PASSWORD: '!!M1n10B4ngK4l14ndr4!!'
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # 4. Layanan Goravel (API Backend)
+  api:
+    build:
+      context: ./be
+      dockerfile: Dockerfile
+    image: be_bangkaliandra
+    restart: always
+    environment:
+      DB_CONNECTION: postgres
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: bangkaliandra-db
+      DB_USERNAME: bangkaliandra
+      DB_PASSWORD: '!!B4ngK4l14ndr4!!'
+      REDIS_HOST: redis
+      # MinIO Config
+      MINIO_ENDPOINT: minio:9000
+      MINIO_USE_SSL: "false"
+      MINIO_ACCESS_KEY: bangkaliandra
+      MINIO_SECRET_KEY: '!!M1n10B4ngK4l14ndr4!!'
+      MINIO_BUCKET: bangkaliandra
+      APP_URL: http://api:8000
+      APP_KEY: "5ebffvGNcjcYCC3JxesedbWFMmC2yoSF"
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_healthy
+
+  # 5. Layanan Next.js App (Frontend)
+  app:
+    build:
+      context: ./fe
+      dockerfile: Dockerfile
+    image: fe_bangkaliandra
+    restart: always
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+# Volume Persisten
+volumes:
+  redis_data:
+  postgres_data:
+  minio_data:
